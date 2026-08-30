@@ -37,6 +37,18 @@ test("removing a fake makes the tool missing from the isolated PATH", (t) => {
   assert.throws(() => execFileSync("gh", ["--version"], { env: workspace.env() }));
 });
 
+test("createRepo gives further independent repositories", (t) => {
+  const workspace = createWorkspace(t);
+
+  const other = workspace.createRepo("other-project");
+
+  assert.notEqual(other.path, workspace.repo.path);
+  assert.equal(
+    execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: other.path, encoding: "utf8" }).trim(),
+    other.path,
+  );
+});
+
 test("HOME and the XDG directories are isolated from the developer's own", (t) => {
   const workspace = createWorkspace(t);
 
@@ -47,10 +59,10 @@ test("HOME and the XDG directories are isolated from the developer's own", (t) =
   assert.equal(fs.existsSync(workspace.configPath), false);
 });
 
-test("createRepo gives a real git repository with a bare remote", (t) => {
+test("every workspace comes with a real git repository and a bare remote", (t) => {
   const workspace = createWorkspace(t);
 
-  const repo = workspace.createRepo();
+  const repo = workspace.repo;
   const git = (...args: string[]) => execFileSync("git", args, { cwd: repo.path, encoding: "utf8" }).trim();
 
   assert.equal(git("rev-parse", "--abbrev-ref", "HEAD"), "main");

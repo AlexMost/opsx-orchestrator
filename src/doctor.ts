@@ -4,6 +4,8 @@ import type { Context } from "./context.ts";
 import { createConfigIfMissing } from "./ensure-config.ts";
 import { INIT_COMMAND } from "./init.ts";
 import { formatProblems, loadConfig } from "./load-config.ts";
+import { configPath, findRepo } from "./repo.ts";
+import type { Repo } from "./repo.ts";
 import { which } from "./which.ts";
 
 export type CheckStatus = "ok" | "missing" | "invalid";
@@ -47,11 +49,12 @@ export interface DoctorOptions {
 export async function runDoctor(context: Context, options: DoctorOptions = {}): Promise<number> {
   const { env, stdout } = context;
 
-  await createConfigIfMissing(context);
+  const repo = findRepo(context.cwd, env);
+  if (repo !== undefined) await createConfigIfMissing(context, repo);
 
   stdout.write("opsx-orch doctor\n\n");
 
-  const checks = collectChecks(context);
+  const checks = collectChecks(context, repo);
   for (const check of checks) writeCheck(context, check);
 
   const hooksIndex = checks.findIndex((check) => check.label === CODEX_HOOKS_LABEL);
@@ -81,23 +84,35 @@ const STATUS_WIDTH = 9;
 const LABEL_WIDTH = 18;
 const NOTE_INDENT = " ".repeat(GUTTER.length + STATUS_WIDTH + LABEL_WIDTH);
 
-function collectChecks(context: Context): Check[] {
+function collectChecks(context: Context, repo: Repo | undefined): Check[] {
   const checks: Check[] = REQUIRED_TOOLS.map((tool) => toolCheck(tool, context.env));
   checks.push(nodeCheck());
+  checks.push(repositoryCheck(context, repo));
 
   // Codex is opt-in: nothing about it is required unless it reviews.
-  if (codexReviews(context)) {
+  if (repo !== undefined && codexReviews(repo)) {
     checks.push(toolCheck(CODEX_TOOL, context.env));
     checks.push(codexHooksCheck(context));
   }
 
-  checks.push(configCheck(context));
+  checks.push(configCheck(context, repo));
   return checks;
 }
 
-/** Does the config ask for Codex as a second reviewer? */
-function codexReviews(context: Context): boolean {
-  const state = loadConfig(context.env);
+function repositoryCheck(context: Context, repo: Repo | undefined): Check {
+  return repo !== undefined
+    ? { label: "repository", status: "ok", detail: repo.root }
+    : {
+        label: "repository",
+        status: "missing",
+        detail: `${context.cwd} is not inside a git repository`,
+        notes: ["run opsx-orch from the project you want to orchestrate"],
+      };
+}
+
+/** Does this repository's config ask for Codex as a second reviewer? */
+function codexReviews(repo: Repo): boolean {
+  const state = loadConfig(repo);
   return state.status === "ok" && isCodexReviewEnabled(state.config);
 }
 
@@ -129,19 +144,16 @@ function codexHooksCheck(context: Context): Check {
   };
 }
 
-function configCheck(context: Context): Check {
-  const state = loadConfig(context.env);
+function configCheck(context: Context, repo: Repo | undefined): Check {
+  if (repo === undefined) {
+    return { label: "config", status: "missing", detail: "needs a git repository to live in" };
+  }
+
+  const state = loadConfig(repo);
 
   switch (state.status) {
-    case "ok": {
-      const aliases = Object.keys(state.config.projects);
-      return {
-        label: "config",
-        status: "ok",
-        detail: state.path,
-        notes: aliases.length === 0 ? [`no projects registered — add one with: ${INIT_COMMAND}`] : undefined,
-      };
-    }
+    case "ok":
+      return { label: "config", status: "ok", detail: state.path };
     case "missing":
       return {
         label: "config",

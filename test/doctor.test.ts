@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 
 import { configFixture, createWorkspace } from "./helpers/harness.ts";
@@ -19,20 +21,18 @@ function report(stdout: string): Record<string, ReportedCheck> {
   return checks;
 }
 
-/** A machine where every prerequisite is satisfied, with Codex review off. */
+/** A repository where every prerequisite is satisfied, with Codex review off. */
 function healthyWorkspace(t: Parameters<typeof createWorkspace>[0]): Workspace {
   const workspace = createWorkspace(t);
-  workspace.writeConfig(configFixture({ "neuro-vault": workspace.createRepo("neuro-vault").path }));
+  workspace.writeConfig(configFixture());
   return workspace;
 }
 
-/** The same machine, with Codex turned on as a second reviewer. */
+/** The same repository, with Codex turned on as a second reviewer. */
 function codexReviewWorkspace(t: Parameters<typeof createWorkspace>[0]): Workspace {
   const workspace = createWorkspace(t);
   workspace.installCodexHooks();
-  workspace.writeConfig(
-    configFixture({ "neuro-vault": workspace.createRepo("neuro-vault").path }, { codex: true }),
-  );
+  workspace.writeConfig(configFixture({ codex: true }));
   return workspace;
 }
 
@@ -45,11 +45,12 @@ test("doctor reports every prerequisite as present on a healthy machine", (t) =>
   const checks = report(result.stdout);
   assert.deepEqual(
     Object.fromEntries(Object.entries(checks).map(([label, check]) => [label, check.status])),
-    { cmux: "ok", openspec: "ok", gh: "ok", claude: "ok", node: "ok", config: "ok" },
+    { cmux: "ok", openspec: "ok", gh: "ok", claude: "ok", node: "ok", repository: "ok", config: "ok" },
   );
   assert.equal(checks["cmux"]?.detail, `${workspace.binDir}/cmux`);
   assert.match(checks["node"]?.detail ?? "", /^v\d+\./);
   assert.equal(checks["config"]?.detail, workspace.configPath);
+  assert.equal(checks["repository"]?.detail, workspace.repo.path);
 });
 
 test("a tool that is not on PATH is reported as missing, with how to get it", (t) => {
@@ -68,7 +69,7 @@ test("a tool that is not on PATH is reported as missing, with how to get it", (t
 
 test("an invalid config is rejected with the offending key named", (t) => {
   const workspace = healthyWorkspace(t);
-  const broken = configFixture({ "neuro-vault": "/tmp/neuro-vault" });
+  const broken = configFixture();
   (broken as any).phases.propose.effort = "extreme";
   workspace.writeConfig(broken);
 
@@ -143,19 +144,16 @@ test("without cmux the hooks are reported but not offered", (t) => {
   assert.equal(result.code, 1);
 });
 
-test("the first run walks the developer through the config, then reports", (t) => {
+test("the first run in a repository walks the developer through the config, then reports", (t) => {
   const workspace = createWorkspace(t);
-  workspace.installCodexHooks();
-  const repo = workspace.createRepo("neuro-vault");
   assert.equal(workspace.hasConfig(), false);
 
-  const result = workspace.run(["doctor"], {
-    stdin: `neuro-vault\n${repo.path}\n\n\n\n\n\n\n\n\n\n\n\n`,
-  });
+  // propose model, then defaults for everything else, then no to Codex.
+  const result = workspace.run(["doctor"], { stdin: `sonnet${"\n".repeat(10)}` });
 
   assert.equal(result.code, 0, `${result.stdout}${result.stderr}`);
   assert.match(result.stdout, /No config yet at/);
-  assert.deepEqual(workspace.readConfig().projects, { "neuro-vault": repo.path });
+  assert.equal(workspace.readConfig().phases.propose.model, "sonnet");
   assert.equal(report(result.stdout)["config"]?.status, "ok");
 });
 
@@ -214,4 +212,28 @@ test("with Codex review on, a missing codex is a problem", (t) => {
 
   assert.equal(report(result.stdout)["codex"]?.status, "missing");
   assert.equal(result.code, 1);
+});
+
+test("doctor outside a git repository reports that, and checks nothing repo-shaped", (t) => {
+  const workspace = createWorkspace(t);
+
+  const result = workspace.run(["doctor"], { cwd: workspace.outsideRepo });
+
+  const checks = report(result.stdout);
+  assert.equal(checks["repository"]?.status, "missing");
+  assert.match(checks["repository"]?.detail ?? "", /not inside a git repository/);
+  assert.equal(checks["cmux"]?.status, "ok", "tool checks still run");
+  assert.equal(checks["config"]?.status, "missing");
+  assert.equal(result.code, 1);
+});
+
+test("doctor finds the repository config from a subdirectory", (t) => {
+  const workspace = healthyWorkspace(t);
+  const nested = path.join(workspace.repo.path, "src", "deep");
+  fs.mkdirSync(nested, { recursive: true });
+
+  const result = workspace.run(["doctor"], { cwd: nested });
+
+  assert.equal(report(result.stdout)["config"]?.detail, workspace.configPath);
+  assert.equal(result.code, 0, result.stdout);
 });

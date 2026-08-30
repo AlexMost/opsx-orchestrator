@@ -1,5 +1,3 @@
-import path from "node:path";
-
 import { CONFIG_VERSION, EFFORTS, PERMISSION_MODES, PHASE_NAMES } from "./config.ts";
 
 /** One thing wrong with a config, named by its dotted key. */
@@ -8,7 +6,7 @@ export interface ConfigProblem {
   message: string;
 }
 
-const ROOT_KEYS = ["version", "projects", "phases", "review"];
+const ROOT_KEYS = ["version", "phases", "review"];
 const PHASE_KEYS = ["model", "effort", "permissionMode"];
 const CODEX_REVIEW_KEYS = ["enabled", "model"];
 
@@ -34,18 +32,6 @@ export function validateConfig(raw: unknown): ConfigProblem[] {
 
   if (raw.version !== CONFIG_VERSION) {
     problems.push({ key: "version", message: `expected ${CONFIG_VERSION}, got ${JSON.stringify(raw.version)}` });
-  }
-
-  if (!isRecord(raw.projects)) {
-    problems.push({ key: "projects", message: `expected an object of alias → path, got ${describe(raw.projects)}` });
-  } else {
-    for (const [alias, value] of Object.entries(raw.projects)) {
-      if (typeof value !== "string" || value === "") {
-        problems.push({ key: `projects.${alias}`, message: `expected a path, got ${describe(value)}` });
-      } else if (!path.isAbsolute(value)) {
-        problems.push({ key: `projects.${alias}`, message: `expected an absolute path, got ${JSON.stringify(value)}` });
-      }
-    }
   }
 
   if (!isRecord(raw.phases)) {

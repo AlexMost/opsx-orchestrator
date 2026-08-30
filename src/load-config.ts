@@ -1,7 +1,8 @@
 import fs from "node:fs";
 
-import { configPath } from "./config.ts";
 import type { Config } from "./config.ts";
+import { configPath } from "./repo.ts";
+import type { Repo } from "./repo.ts";
 import { validateConfig } from "./validate.ts";
 import type { ConfigProblem } from "./validate.ts";
 
@@ -11,9 +12,9 @@ export type ConfigState =
   | { status: "unreadable"; path: string; message: string }
   | { status: "invalid"; path: string; problems: ConfigProblem[] };
 
-/** Read the config and say precisely what is wrong with it, if anything. */
-export function loadConfig(env: NodeJS.ProcessEnv): ConfigState {
-  const file = configPath(env);
+/** Read a repository's config and say precisely what is wrong with it, if anything. */
+export function loadConfig(repo: Repo): ConfigState {
+  const file = configPath(repo);
   if (!fs.existsSync(file)) return { status: "missing", path: file };
 
   let raw: unknown;

@@ -2,11 +2,11 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-import { homeDir } from "./config.ts";
+import os from "node:os";
 
 /** cmux writes its Codex integration into `$CODEX_HOME/hooks.json`. */
 export function codexHome(env: NodeJS.ProcessEnv): string {
-  return env.CODEX_HOME ?? path.join(homeDir(env), ".codex");
+  return env.CODEX_HOME ?? path.join(env.HOME ?? os.homedir(), ".codex");
 }
 
 export function codexHooksFile(env: NodeJS.ProcessEnv): string {

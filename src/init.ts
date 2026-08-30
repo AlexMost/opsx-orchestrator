@@ -1,56 +1,38 @@
-import fs from "node:fs";
-
 import {
   CONFIG_VERSION,
   DEFAULT_PHASES,
   EFFORTS,
   PERMISSION_MODES,
   PHASE_NAMES,
-  resolveUserPath,
   writeConfig,
 } from "./config.ts";
 import type { CodexReview, Config, PhaseConfig, PhaseName } from "./config.ts";
 import type { Context } from "./context.ts";
+import type { Repo } from "./repo.ts";
 
 export const INIT_COMMAND = "opsx-orch config init";
 
 /**
- * Walk the developer through creating a config and write it. Returns the path
- * it wrote to, or undefined when there was nobody to answer the questions —
- * a config nobody chose is worse than no config at all.
+ * Walk the developer through creating this repository's config and write it.
+ * Returns the path it wrote to, or undefined when there was nobody to answer
+ * the questions — a config nobody chose is worse than no config at all.
  */
-export async function initConfig(context: Context): Promise<string | undefined> {
+export async function initConfig(context: Context, repo: Repo): Promise<string | undefined> {
   const { stdout, prompter } = context;
 
-  stdout.write("Setting up opsx-orch.\n\n");
-  stdout.write("Projects — an alias you can pass to `opsx-orch new`, and the checkout it points at.\n");
+  stdout.write(`Setting up opsx-orch for ${repo.root}.\n\n`);
+  stdout.write("Phases — model, effort and permission mode for each phase.\n");
 
-  const projects: Record<string, string> = {};
-  let alias = await prompter.ask("Project alias (blank when done)");
-  if (alias === "" && prompter.atEnd()) {
-    stdout.write(`\nNo answers available — run \`${INIT_COMMAND}\` in a terminal to create the config.\n`);
-    return undefined;
-  }
-
-  while (alias !== "") {
-    const answer = await prompter.ask(`  Path for "${alias}"`);
-    if (answer === "") {
-      stdout.write(`  skipped "${alias}" — no path given\n`);
-    } else {
-      const resolved = resolveUserPath(answer, context.env, context.cwd);
-      if (!fs.existsSync(resolved)) stdout.write(`  note: ${resolved} does not exist yet\n`);
-      projects[alias] = resolved;
-    }
-    if (prompter.atEnd()) break;
-    alias = await prompter.ask("Project alias (blank when done)");
-  }
-
-  stdout.write("\nPhases — model, effort and permission mode for each phase.\n");
   const phases = {} as Record<PhaseName, PhaseConfig>;
   for (const phase of PHASE_NAMES) {
     const fallback = DEFAULT_PHASES[phase];
+    const model = await prompter.ask(`${phase} model`, { default: fallback.model });
+    if (phase === PHASE_NAMES[0] && prompter.atEnd()) {
+      stdout.write(`\nNo answers available — run \`${INIT_COMMAND}\` in a terminal to create the config.\n`);
+      return undefined;
+    }
     phases[phase] = {
-      model: await prompter.ask(`${phase} model`, { default: fallback.model }),
+      model,
       effort: await askChoice(context, `${phase} effort`, EFFORTS, fallback.effort),
       permissionMode: await askChoice(
         context,
@@ -62,18 +44,18 @@ export async function initConfig(context: Context): Promise<string | undefined> 
   }
 
   stdout.write("\nReview — Claude always reviews. Codex can review alongside it.\n");
-  const config: Config = { version: CONFIG_VERSION, projects, phases };
+  const config: Config = { version: CONFIG_VERSION, phases };
 
-  const useCodex = await askYesNo(context, "Use Codex as a second reviewer?", false);
-  if (useCodex) {
+  if (await askYesNo(context, "Use Codex as a second reviewer?", false)) {
     const codex: CodexReview = { enabled: true };
     const model = await prompter.ask("Codex review model (blank for Codex's default)");
     if (model) codex.model = model;
     config.review = { codex };
   }
 
-  const file = writeConfig(context.env, config);
+  const file = writeConfig(repo, config);
   stdout.write(`\nWrote ${file}\n`);
+  stdout.write("Commit it to share these settings with the rest of the project.\n");
   return file;
 }
 

@@ -94,7 +94,8 @@ export class Workspace {
   readonly stateHome: string;
   readonly codexHome: string;
   readonly binDir: string;
-  readonly configPath: string;
+  /** The repository the CLI runs in by default — opsx-orch is repo-scoped. */
+  readonly repo: TempRepo;
   private readonly logPath: string;
   private readonly rulesPath: string;
 
@@ -107,7 +108,6 @@ export class Workspace {
     this.binDir = path.join(root, "bin");
     this.logPath = path.join(root, "fake-calls.jsonl");
     this.rulesPath = path.join(root, "fake-rules.json");
-    this.configPath = path.join(this.configHome, "opsx-orchestrator", "config.json");
 
     for (const dir of [this.home, this.configHome, this.stateHome, this.codexHome, this.binDir]) {
       fs.mkdirSync(dir, { recursive: true });
@@ -115,6 +115,21 @@ export class Workspace {
     fs.writeFileSync(this.logPath, "");
     this.setRules([]);
     for (const tool of DEFAULT_FAKE_TOOLS) this.addFake(tool);
+    this.repo = this.createRepo();
+  }
+
+  /** Where opsx-orch keeps a repository's config. */
+  get configPath(): string {
+    return this.configPathIn(this.repo);
+  }
+
+  configPathIn(repo: TempRepo): string {
+    return path.join(repo.path, ".claude", "opsx-orch.json");
+  }
+
+  /** A directory that is not inside any git repository. */
+  get outsideRepo(): string {
+    return this.home;
   }
 
   /** Put a fake executable of this name first on PATH. */
@@ -157,12 +172,12 @@ export class Workspace {
     return env;
   }
 
-  /** Run the `opsx-orch` entry point the way a developer would. */
+  /** Run the `opsx-orch` entry point the way a developer would: inside a repository. */
   run(args: string[], options: RunOptions = {}): RunResult {
     const result = spawnSync(process.execPath, [CLI, ...args], {
       env: this.env(options.env),
       input: options.stdin ?? "",
-      cwd: options.cwd ?? this.root,
+      cwd: options.cwd ?? this.repo.path,
       encoding: "utf8",
     });
     if (result.error) throw result.error;
@@ -173,17 +188,18 @@ export class Workspace {
     };
   }
 
-  writeConfig(config: unknown): void {
-    fs.mkdirSync(path.dirname(this.configPath), { recursive: true });
-    fs.writeFileSync(this.configPath, typeof config === "string" ? config : JSON.stringify(config, null, 2));
+  writeConfig(config: unknown, repo: TempRepo = this.repo): void {
+    const file = this.configPathIn(repo);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, typeof config === "string" ? config : JSON.stringify(config, null, 2));
   }
 
-  readConfig(): any {
-    return JSON.parse(fs.readFileSync(this.configPath, "utf8"));
+  readConfig(repo: TempRepo = this.repo): any {
+    return JSON.parse(fs.readFileSync(this.configPathIn(repo), "utf8"));
   }
 
-  hasConfig(): boolean {
-    return fs.existsSync(this.configPath);
+  hasConfig(repo: TempRepo = this.repo): boolean {
+    return fs.existsSync(this.configPathIn(repo));
   }
 
   /** Pretend cmux's Codex hooks are already installed, as the real installer leaves them. */
@@ -308,13 +324,9 @@ export interface ConfigFixtureOptions {
 }
 
 /** A valid config, for tests that need one without running the walkthrough. */
-export function configFixture(
-  projects: Record<string, string> = {},
-  options: ConfigFixtureOptions = {},
-): Record<string, unknown> {
+export function configFixture(options: ConfigFixtureOptions = {}): Record<string, unknown> {
   const config: Record<string, unknown> = {
     version: 1,
-    projects,
     phases: {
       propose: { model: "fable", effort: "high", permissionMode: "auto" },
       apply: { model: "opus", effort: "medium", permissionMode: "auto" },
