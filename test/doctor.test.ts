@@ -19,11 +19,20 @@ function report(stdout: string): Record<string, ReportedCheck> {
   return checks;
 }
 
-/** A machine where every prerequisite is satisfied. */
+/** A machine where every prerequisite is satisfied, with Codex review off. */
 function healthyWorkspace(t: Parameters<typeof createWorkspace>[0]): Workspace {
   const workspace = createWorkspace(t);
-  workspace.installCodexHooks();
   workspace.writeConfig(configFixture({ "neuro-vault": workspace.createRepo("neuro-vault").path }));
+  return workspace;
+}
+
+/** The same machine, with Codex turned on as a second reviewer. */
+function codexReviewWorkspace(t: Parameters<typeof createWorkspace>[0]): Workspace {
+  const workspace = createWorkspace(t);
+  workspace.installCodexHooks();
+  workspace.writeConfig(
+    configFixture({ "neuro-vault": workspace.createRepo("neuro-vault").path }, { codex: true }),
+  );
   return workspace;
 }
 
@@ -36,16 +45,7 @@ test("doctor reports every prerequisite as present on a healthy machine", (t) =>
   const checks = report(result.stdout);
   assert.deepEqual(
     Object.fromEntries(Object.entries(checks).map(([label, check]) => [label, check.status])),
-    {
-      cmux: "ok",
-      openspec: "ok",
-      gh: "ok",
-      claude: "ok",
-      codex: "ok",
-      node: "ok",
-      "codex cmux hooks": "ok",
-      config: "ok",
-    },
+    { cmux: "ok", openspec: "ok", gh: "ok", claude: "ok", node: "ok", config: "ok" },
   );
   assert.equal(checks["cmux"]?.detail, `${workspace.binDir}/cmux`);
   assert.match(checks["node"]?.detail ?? "", /^v\d+\./);
@@ -92,7 +92,7 @@ test("an unknown config key is named too", (t) => {
 });
 
 test("doctor offers to install the Codex cmux hooks and installs them on yes", (t) => {
-  const workspace = healthyWorkspace(t);
+  const workspace = codexReviewWorkspace(t);
   workspace.removeCodexHooks();
 
   const result = workspace.run(["doctor"], { stdin: "y\n" });
@@ -106,7 +106,7 @@ test("doctor offers to install the Codex cmux hooks and installs them on yes", (
 });
 
 test("declining the offer leaves the hooks alone and keeps doctor unhappy", (t) => {
-  const workspace = healthyWorkspace(t);
+  const workspace = codexReviewWorkspace(t);
   workspace.removeCodexHooks();
 
   const result = workspace.run(["doctor"], { stdin: "n\n" });
@@ -118,7 +118,7 @@ test("declining the offer leaves the hooks alone and keeps doctor unhappy", (t) 
 });
 
 test("--yes installs the hooks without asking", (t) => {
-  const workspace = healthyWorkspace(t);
+  const workspace = codexReviewWorkspace(t);
   workspace.removeCodexHooks();
 
   const result = workspace.run(["doctor", "--yes"]);
@@ -131,7 +131,7 @@ test("--yes installs the hooks without asking", (t) => {
 });
 
 test("without cmux the hooks are reported but not offered", (t) => {
-  const workspace = healthyWorkspace(t);
+  const workspace = codexReviewWorkspace(t);
   workspace.removeCodexHooks();
   workspace.removeFake("cmux");
 
@@ -160,7 +160,7 @@ test("the first run walks the developer through the config, then reports", (t) =
 });
 
 test("hook scripts that Codex has not enabled are reported as missing", (t) => {
-  const workspace = healthyWorkspace(t);
+  const workspace = codexReviewWorkspace(t);
   workspace.disableCodexHooksFeature();
 
   const result = workspace.run(["doctor"], { stdin: "n\n" });
@@ -173,12 +173,45 @@ test("hook scripts that Codex has not enabled are reported as missing", (t) => {
 
 test("a first run with nobody there does not invent a config", (t) => {
   const workspace = createWorkspace(t);
-  workspace.installCodexHooks();
 
   const result = workspace.run(["doctor"]);
 
   assert.equal(workspace.hasConfig(), false, "no config should be written without answers");
   assert.equal(report(result.stdout)["config"]?.status, "missing");
   assert.match(result.stdout, /opsx-orch config init/);
+  assert.equal(result.code, 1);
+});
+
+test("with Codex review off, neither codex nor its hooks are checked at all", (t) => {
+  const workspace = healthyWorkspace(t);
+  workspace.removeFake("codex");
+  workspace.removeCodexHooks();
+
+  const result = workspace.run(["doctor"]);
+
+  const checks = report(result.stdout);
+  assert.equal(checks["codex"], undefined, "codex should not be checked when it is not a reviewer");
+  assert.equal(checks["codex cmux hooks"], undefined);
+  assert.equal(result.code, 0, result.stdout);
+});
+
+test("with Codex review on, codex and its hooks are checked", (t) => {
+  const workspace = codexReviewWorkspace(t);
+
+  const result = workspace.run(["doctor"]);
+
+  const checks = report(result.stdout);
+  assert.equal(checks["codex"]?.status, "ok");
+  assert.equal(checks["codex cmux hooks"]?.status, "ok");
+  assert.equal(result.code, 0, result.stdout);
+});
+
+test("with Codex review on, a missing codex is a problem", (t) => {
+  const workspace = codexReviewWorkspace(t);
+  workspace.removeFake("codex");
+
+  const result = workspace.run(["doctor"]);
+
+  assert.equal(report(result.stdout)["codex"]?.status, "missing");
   assert.equal(result.code, 1);
 });

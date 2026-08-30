@@ -1,4 +1,5 @@
 import { codexHooksState, INSTALL_CODEX_HOOKS_COMMAND, installCodexHooks } from "./codex-hooks.ts";
+import { isCodexReviewEnabled } from "./config.ts";
 import type { Context } from "./context.ts";
 import { createConfigIfMissing } from "./ensure-config.ts";
 import { INIT_COMMAND } from "./init.ts";
@@ -29,8 +30,10 @@ const REQUIRED_TOOLS: readonly RequiredTool[] = [
   { name: "openspec", hint: "install with: npm i -g @fission-ai/openspec" },
   { name: "gh", hint: "install the GitHub CLI: https://cli.github.com" },
   { name: "claude", hint: "install Claude Code: https://claude.com/claude-code" },
-  { name: "codex", hint: "install with: npm i -g @openai/codex" },
 ];
+
+/** Only required when the config makes Codex a reviewer. */
+const CODEX_TOOL: RequiredTool = { name: "codex", hint: "install with: npm i -g @openai/codex" };
 
 export interface DoctorOptions {
   /** Install the Codex cmux hooks without asking. */
@@ -52,7 +55,7 @@ export async function runDoctor(context: Context, options: DoctorOptions = {}): 
   for (const check of checks) writeCheck(context, check);
 
   const hooksIndex = checks.findIndex((check) => check.label === CODEX_HOOKS_LABEL);
-  if (checks[hooksIndex]?.status !== "ok" && which("cmux", env) !== undefined) {
+  if (hooksIndex >= 0 && checks[hooksIndex]?.status !== "ok" && which("cmux", env) !== undefined) {
     if (await offerCodexHooks(context, options)) {
       const rechecked = codexHooksCheck(context);
       writeCheck(context, rechecked);
@@ -81,9 +84,21 @@ const NOTE_INDENT = " ".repeat(GUTTER.length + STATUS_WIDTH + LABEL_WIDTH);
 function collectChecks(context: Context): Check[] {
   const checks: Check[] = REQUIRED_TOOLS.map((tool) => toolCheck(tool, context.env));
   checks.push(nodeCheck());
-  checks.push(codexHooksCheck(context));
+
+  // Codex is opt-in: nothing about it is required unless it reviews.
+  if (codexReviews(context)) {
+    checks.push(toolCheck(CODEX_TOOL, context.env));
+    checks.push(codexHooksCheck(context));
+  }
+
   checks.push(configCheck(context));
   return checks;
+}
+
+/** Does the config ask for Codex as a second reviewer? */
+function codexReviews(context: Context): boolean {
+  const state = loadConfig(context.env);
+  return state.status === "ok" && isCodexReviewEnabled(state.config);
 }
 
 function toolCheck(tool: RequiredTool, env: NodeJS.ProcessEnv): Check {

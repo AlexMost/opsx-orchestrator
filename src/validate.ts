@@ -10,6 +10,7 @@ export interface ConfigProblem {
 
 const ROOT_KEYS = ["version", "projects", "phases", "review"];
 const PHASE_KEYS = ["model", "effort", "permissionMode"];
+const CODEX_REVIEW_KEYS = ["enabled", "model"];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -81,12 +82,23 @@ export function validateConfig(raw: unknown): ConfigProblem[] {
     if (!isRecord(raw.review)) {
       problems.push({ key: "review", message: `expected an object, got ${describe(raw.review)}` });
     } else if (raw.review.codex !== undefined) {
-      if (!isRecord(raw.review.codex)) {
-        problems.push({ key: "review.codex", message: `expected an object, got ${describe(raw.review.codex)}` });
-      } else if (raw.review.codex.model !== undefined) {
-        const model = raw.review.codex.model;
-        if (typeof model !== "string" || model === "") {
-          problems.push({ key: "review.codex.model", message: `expected a model name, got ${describe(model)}` });
+      const codex = raw.review.codex;
+      if (!isRecord(codex)) {
+        problems.push({ key: "review.codex", message: `expected an object, got ${describe(codex)}` });
+      } else {
+        for (const key of Object.keys(codex)) {
+          if (!CODEX_REVIEW_KEYS.includes(key)) {
+            problems.push({
+              key: `review.codex.${key}`,
+              message: `unknown key — expected one of: ${CODEX_REVIEW_KEYS.join(", ")}`,
+            });
+          }
+        }
+        if (typeof codex.enabled !== "boolean") {
+          problems.push({ key: "review.codex.enabled", message: `expected true or false, got ${describe(codex.enabled)}` });
+        }
+        if (codex.model !== undefined && (typeof codex.model !== "string" || codex.model === "")) {
+          problems.push({ key: "review.codex.model", message: `expected a model name, got ${describe(codex.model)}` });
         }
       }
     }

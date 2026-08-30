@@ -300,9 +300,19 @@ export function createWorkspace(t: TestContext): Workspace {
   return workspace;
 }
 
+export interface ConfigFixtureOptions {
+  /** Turn Codex on as a second reviewer. */
+  codex?: boolean;
+  /** The model Codex should review with, when it is on. */
+  codexModel?: string;
+}
+
 /** A valid config, for tests that need one without running the walkthrough. */
-export function configFixture(projects: Record<string, string> = {}): Record<string, unknown> {
-  return {
+export function configFixture(
+  projects: Record<string, string> = {},
+  options: ConfigFixtureOptions = {},
+): Record<string, unknown> {
+  const config: Record<string, unknown> = {
     version: 1,
     projects,
     phases: {
@@ -311,4 +321,10 @@ export function configFixture(projects: Record<string, string> = {}): Record<str
       review: { model: "opus", effort: "high", permissionMode: "auto" },
     },
   };
+  if (options.codex !== undefined || options.codexModel !== undefined) {
+    const codex: Record<string, unknown> = { enabled: options.codex ?? true };
+    if (options.codexModel !== undefined) codex.model = options.codexModel;
+    config.review = { codex };
+  }
+  return config;
 }

@@ -9,7 +9,7 @@ import {
   resolveUserPath,
   writeConfig,
 } from "./config.ts";
-import type { Config, PhaseConfig, PhaseName } from "./config.ts";
+import type { CodexReview, Config, PhaseConfig, PhaseName } from "./config.ts";
 import type { Context } from "./context.ts";
 
 export const INIT_COMMAND = "opsx-orch config init";
@@ -61,15 +61,25 @@ export async function initConfig(context: Context): Promise<string | undefined> 
     };
   }
 
-  stdout.write("\nReview — Codex uses its own configured model unless you name one here.\n");
-  const codexModel = await prompter.ask("Codex review model (blank for Codex's default)");
-
+  stdout.write("\nReview — Claude always reviews. Codex can review alongside it.\n");
   const config: Config = { version: CONFIG_VERSION, projects, phases };
-  if (codexModel) config.review = { codex: { model: codexModel } };
+
+  const useCodex = await askYesNo(context, "Use Codex as a second reviewer?", false);
+  if (useCodex) {
+    const codex: CodexReview = { enabled: true };
+    const model = await prompter.ask("Codex review model (blank for Codex's default)");
+    if (model) codex.model = model;
+    config.review = { codex };
+  }
 
   const file = writeConfig(context.env, config);
   stdout.write(`\nWrote ${file}\n`);
   return file;
+}
+
+async function askYesNo(context: Context, question: string, fallback: boolean): Promise<boolean> {
+  const answer = await context.prompter.ask(question, { default: fallback ? "y" : "n", hint: "y/n" });
+  return /^y(es)?$/i.test(answer);
 }
 
 /** Ask until the answer is one of `choices`, falling back when input runs out. */

@@ -24,9 +24,9 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/opsx-orch.mjs" doctor
 
 | Command | What it does |
 | --- | --- |
-| `doctor [--yes]` | Reports every prerequisite line by line; offers to install cmux's Codex hooks when they are missing (they count as present only when `hooks.json` holds them *and* Codex's `hooks` feature is on). `--yes` installs them without asking. |
+| `doctor [--yes]` | Reports every prerequisite line by line. Checks `codex` and cmux's Codex hooks only when the config sets `review.codex.enabled`, and offers to install the hooks when they are missing (they count as present only when `hooks.json` holds them *and* Codex's `hooks` feature is on). `--yes` installs them without asking. |
 | `project <alias>` | Prints the checkout a project alias points at. |
-| `config init` | Walks through creating the config: project aliases, then model / effort / permission mode per phase, then an optional Codex review model. |
+| `config init` | Walks through creating the config: project aliases, then model / effort / permission mode per phase, then whether Codex reviews alongside Claude. |
 | `config path` | Prints the config file path. |
 
 Any command that needs a config and does not find one runs the walkthrough first, so the
@@ -36,7 +36,7 @@ first run is one guided step rather than a README to follow.
 
 - **Config** — `$XDG_CONFIG_HOME/opsx-orchestrator/config.json` (`~/.config/...` by default).
   Holds the project registry, the per-phase model, effort and permission mode, and the
-  optional `review.codex.model`. Machine-specific values live here, never in the plugin.
+  optional `review.codex` block. Machine-specific values live here, never in the plugin.
 - **State** — `$XDG_STATE_HOME/opsx-orchestrator/` (`~/.local/state/...` by default), one
   JSON file per change.
 
@@ -54,7 +54,9 @@ These hold for every phase the master drives:
    incomplete with nothing pending → hand it to the developer.
 3. **No automatic retries or "continue" nudges.** Tokens are never burned blind.
 4. **No hooks are injected into phase sessions.** Waiting happens through cmux's event
-   stream (`agent.hook.Stop`), which is why `doctor` cares about the Codex hooks.
+   stream (`agent.hook.Stop`), which is why `doctor` cares about the Codex hooks — but only
+   when Codex is a reviewer. With `review.codex.enabled` off, Claude reviews alone and
+   nothing about Codex is required.
 5. **Gates are human.** The proposal digest, the review digest and the clean-up card are
    `AskUserQuestion` cards in the cmux Feed; the master decides nothing a human should.
 

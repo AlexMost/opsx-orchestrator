@@ -66,3 +66,23 @@ test("a command that needs a config explains how to make one when nobody can ans
   assert.equal(result.code, 1);
   assert.match(result.stderr, /opsx-orch config init/);
 });
+
+test("config init leaves Codex review off unless the developer asks for it", (t) => {
+  const workspace = createWorkspace(t);
+
+  const result = workspace.run(["config", "init"], { stdin: answers(BLANK, ...acceptPhaseDefaults) });
+
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(workspace.readConfig().review, undefined);
+});
+
+test("config init records Codex as a reviewer and the model to review with", (t) => {
+  const workspace = createWorkspace(t);
+
+  const result = workspace.run(["config", "init"], {
+    stdin: answers(BLANK, BLANK, BLANK, BLANK, BLANK, BLANK, BLANK, BLANK, BLANK, BLANK, "y", "gpt-5.6-sol"),
+  });
+
+  assert.equal(result.code, 0, result.stderr);
+  assert.deepEqual(workspace.readConfig().review, { codex: { enabled: true, model: "gpt-5.6-sol" } });
+});

@@ -15,7 +15,8 @@ digest, and clean-up after the pull request is merged.
 
 - macOS with [cmux](https://cmux.com) installed
 - Node 24 or newer (the scripts run under native type stripping — no build step)
-- `openspec`, `gh`, `claude` and `codex` on PATH
+- `openspec`, `gh` and `claude` on PATH
+- `codex` **only if** you turn Codex on as a second reviewer (`review.codex.enabled`)
 
 ## Install
 
@@ -32,11 +33,13 @@ Then check the machine and create the config in one guided step:
 node bin/opsx-orch.mjs doctor
 ```
 
-`doctor` reports cmux, openspec, gh, claude, codex, the Node version, cmux's Codex hooks
-and the config, line by line, and offers to install the Codex hooks when they are missing
-(`--yes` installs them without asking). The hooks count as present only when
-`$CODEX_HOME/hooks.json` holds cmux's hooks *and* Codex's `hooks` feature is enabled —
-without both, the `Stop` events the master waits on never arrive.
+`doctor` reports cmux, openspec, gh, claude, the Node version and the config, line by line.
+
+Codex is opt-in. `doctor` says nothing about `codex` or cmux's Codex hooks unless your
+config sets `review.codex.enabled` — turn it on and it checks both, and offers to install
+the hooks when they are missing (`--yes` installs them without asking). The hooks count as
+present only when `$CODEX_HOME/hooks.json` holds cmux's hooks *and* Codex's `hooks` feature
+is enabled — without both, the `Stop` events the master waits on never arrive.
 
 ## Commands
 
@@ -64,12 +67,15 @@ machine-specific lives in the plugin.
     "apply": { "model": "opus", "effort": "medium", "permissionMode": "auto" },
     "review": { "model": "opus", "effort": "high", "permissionMode": "auto" }
   },
-  "review": { "codex": { "model": "gpt-5.6-sol" } }
+  "review": { "codex": { "enabled": true, "model": "gpt-5.6-sol" } }
 }
 ```
 
-`review.codex.model` is optional; without it Codex uses its own configured model. `doctor`
-validates the file and names the offending key when something is wrong.
+The `review` block is optional and Codex review is off without it: Claude reviews alone, and
+nothing on the machine needs `codex`. Set `review.codex.enabled` to `true` to add Codex as a
+second reviewer; `review.codex.model` is optional even then, and without it Codex uses its
+own configured model. `doctor` validates the file and names the offending key when something
+is wrong.
 
 ## Development
 

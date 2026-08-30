@@ -13,12 +13,27 @@ export interface PhaseConfig {
   permissionMode: PermissionMode;
 }
 
+/** Codex as a second reviewer, alongside Claude. Off unless asked for. */
+export interface CodexReview {
+  enabled: boolean;
+  /** Model Codex reviews with. Without it, Codex uses its own configured model. */
+  model?: string;
+}
+
 export interface Config {
   version: number;
   /** Alias → absolute path of the project's main checkout. */
   projects: Record<string, string>;
   phases: Record<PhaseName, PhaseConfig>;
-  review?: { codex?: { model?: string } };
+  review?: { codex?: CodexReview };
+}
+
+/**
+ * Is Codex part of the review phase? Everything Codex-specific — the binary and
+ * cmux's Codex hooks — is only required when this is true.
+ */
+export function isCodexReviewEnabled(config: Config): boolean {
+  return config.review?.codex?.enabled === true;
 }
 
 export const CONFIG_VERSION = 1;
