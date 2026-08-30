@@ -1,0 +1,15 @@
+{
+  "name": "opsx-orchestrator",
+  "description": "Marketplace for the opsx-orchestrator plugin",
+  "owner": {
+    "name": "Alex Mostovenko"
+  },
+  "plugins": [
+    {
+      "name": "opsx-orchestrator",
+      "description": "Orchestrates OpenSpec phases (propose → apply → review) as cmux workspaces: one master session per change, human gates between phases.",
+      "version": "0.1.0",
+      "source": "./"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
+  "name": "opsx-orchestrator",
+  "version": "0.1.0",
+  "description": "Orchestrates OpenSpec phases (propose → apply → review) as cmux workspaces: one master session per change, human gates between phases.",
+  "author": {
+    "name": "Alex Mostovenko"
+  },
+  "homepage": "https://github.com/AlexMost/opsx-orchestrator",
+  "repository": "https://github.com/AlexMost/opsx-orchestrator",
+  "license": "MIT",
+  "keywords": ["openspec", "cmux", "orchestration", "workflow", "worktree"],
+  "skills": ["./skills/opsx-orch"]
+}
