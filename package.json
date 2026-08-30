@@ -1,0 +1,22 @@
+{
+  "name": "opsx-orchestrator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Claude Code plugin that orchestrates OpenSpec phases as cmux workspaces",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "opsx-orch": "./bin/opsx-orch.mjs"
+  },
+  "scripts": {
+    "test": "node --test",
+    "typecheck": "tsc --noEmit"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^6.0.0"
+  }
+}
